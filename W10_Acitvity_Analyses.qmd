@@ -1,0 +1,397 @@
+---
+title: "Lab Activity Week 10 - Regression Code for All Teams"
+subtitle: "PSY 150"
+author: "KEY"
+date: "`r Sys.Date()`"
+output: 
+    html_document
+---
+
+```{r setup, echo=FALSE, warning=FALSE, message=FALSE}
+knitr::opts_chunk$set(warning = FALSE, message = FALSE, eval=TRUE)
+```
+
+
+------------------------------------------------------------------------
+
+**Disclaimer:** 
+
+> The data used in this lab for the initial practice exercise and group activity have been simulated to parallel the analyses & results for a series of published experiments.  
+
+> Although the data is simulated to be realistic, results should not be interpreted literally as simulated data necessarily includes assumptions that omit complexity found in real data that is reported by a sample of participants.
+
+------------------------------------------------------------------------
+
+### Lab preparation - Load packages (`libraries`)
+
+```{r}
+
+library(tidyverse)
+library(here)
+library(janitor)
+library(jtools)
+library(sjPlot)
+library(gt)
+library(gtsummary)
+library(interactions)
+library(emmeans)
+
+library(praise); library(cowsay); library(beepr) # FUN
+
+#source("load_plot_functions.R")
+
+```
+
+------------------------------------------------------------------------
+
+### Team 1: Goal-Framing - Intrinsic v. Extrinsic Motivation
+
+Vansteenkiste et al. (2004), Less Is Sometimes More: Goal Content Matters
+
+------------------------------------------------------------------------
+
+Read in data 
+```{r}
+
+motiv_data <- read_csv(here("data", "goal_framing_sim_v8.csv")) %>% 
+  mutate(age= round(age,0)) 
+```
+
+Look at covariate balance
+```{r}
+
+motiv_data %>% 
+    select(goal_orientation, age, financial_aid, work_additional_job) %>% 
+    tbl_summary(
+        by = goal_orientation,
+        type = list(age ~ "continuous"),  
+        statistic = list(all_continuous() ~ "{mean} ({sd})")) %>% 
+    modify_header(label ~ "**Variable**") %>%
+    modify_spanning_header(c("stat_1", "stat_2") ~ "**Experimental Conditions**") %>% 
+    add_p(list(all_continuous() ~ "t.test"))
+    
+```
+
+Look at differences across conditions for outcome variables using t-tests
+```{r}
+
+motiv_data %>% 
+    select(goal_orientation, performance, mastery_orientation, stress) %>% 
+    tbl_summary(
+        by = goal_orientation,
+        statistic = list(all_continuous() ~ "{mean} ({sd})")) %>% 
+    modify_header(label ~ "**Variable**") %>%
+    modify_spanning_header(c("stat_1", "stat_2") ~ "**Experimental Conditions**") %>% 
+    add_p(list(all_continuous() ~ "t.test"))
+    
+```
+
+Plot mean differences across the 3 outcome variables
+```{r}
+plot_df <-
+  motiv_data %>%
+  select(goal_orientation, performance, mastery_orientation, stress) %>%
+  mutate(goal_orientation = factor(goal_orientation, levels = c("extrinsic","intrinsic"))) %>%
+  pivot_longer(
+    cols = c(performance, mastery_orientation, stress),
+    names_to = "outcome", values_to = "value"
+  ) %>%
+  group_by(outcome, goal_orientation) %>%
+  summarise(mean = mean(value, na.rm = TRUE), .groups = "drop") %>%
+  mutate(
+    label = sprintf("%.2f", mean),
+    outcome = recode(outcome,
+      performance = "Performance Test",
+      mastery_orientation = "Mastery Orientation",
+      stress = "Stress"))
+
+ggplot(plot_df, aes(x = goal_orientation, y = mean, fill = goal_orientation)) +
+  geom_col(width = 0.6) +
+  geom_text(aes(label = label), vjust = -0.4, size = 3.8) +
+  facet_wrap(~ outcome, scales = "free_y") +
+  scale_y_continuous(expand = expansion(mult = c(0, 0.12))) +
+  labs(
+    x = NULL, y = "Mean",
+    fill = "Goal orientation",
+    title = "Group Means for Extrinsic and Intrinsic Conditions"
+  ) +
+  theme_classic() +
+  theme(
+    legend.position = "none",
+    strip.background = element_blank(),
+    strip.text = element_text(face = "bold")
+  )
+```
+
+Outcome 1: Performance test
+```{r}
+mod_perf <- lm(performance ~ goal_orientation, data = motiv_data)
+
+tab_model(mod_perf,
+          digits = 3,
+          show.se = TRUE,
+          show.ci = FALSE,
+          show.p = TRUE,
+          show.r2 = FALSE)
+
+```
+
+Outcome 2: Mastery Orientation
+```{r}
+mod_mastery <- lm(mastery_orientation ~ goal_orientation, data = motiv_data)
+
+tab_model(mod_mastery,
+          digits = 3,
+          show.se = TRUE,
+          show.ci = FALSE,
+          show.p = TRUE,
+          show.r2 = FALSE)
+```
+
+Outcome 3: Stress 
+```{r}
+mod_strss <- lm(stress ~ goal_orientation, data = motiv_data)
+
+tab_model(mod_strss,
+          digits = 3,
+          show.se = TRUE,
+          show.ci = FALSE,
+          show.p = TRUE,
+          show.r2 = FALSE)
+```
+
+
+------------------------------------------------------------------------
+
+### Team 2: Expectancy Effects in Grades 1-3 (Table 1)
+
+Rosenthal & Jacobson (1968)  “Pygmalion in the Classroom”
+
+------------------------------------------------------------------------
+
+Read in the data 
+```{r}
+
+expect_data <- read_csv(here("data", "pygmalion_grades1to3_sim2.csv")) %>% 
+   mutate(iq_gain = round(iq_gain, 2)) %>% 
+   mutate()
+
+```
+
+------------------------------------------------------------------------
+
+Check covariate balance 
+```{r}
+
+expect_data %>% 
+    select(expectancy_treatment, sex_female, minority_status) %>% 
+    tbl_summary(
+        by = expectancy_treatment,
+        statistic = list(all_continuous() ~ "{mean} ({sd})")) %>% 
+    modify_header(label ~ "**Variable**") %>%
+    modify_spanning_header(c("stat_1", "stat_2") ~ "**Experimental Conditions**") %>% 
+    add_p()
+    
+```
+
+------------------------------------------------------------------------
+
+Grade 1: Estimate regression model 
+```{r}
+grade1_data <- expect_data %>% 
+  filter(grade == 1)
+
+mod_g1 <- lm(iq_gain ~ expectancy_treatment,
+             data = grade1_data)
+
+tab_model(mod_g1,
+          digits = 3,
+          show.se = TRUE,
+          show.ci = FALSE,
+          show.p = TRUE,
+          show.r2 = FALSE)
+
+```
+
+------------------------------------------------------------------------
+
+Grade 2: Estimate regression model 
+```{r}
+grade2_data <- expect_data %>% 
+  filter(grade == 2)
+
+mod_g2 <- lm(iq_gain ~ expectancy_treatment, data = grade2_data)
+
+tab_model(mod_g2,
+          digits = 3,
+          show.se = TRUE,
+          show.ci = FALSE,
+          show.p = TRUE,
+          show.r2 = FALSE)
+
+```
+
+------------------------------------------------------------------------
+
+Grade 3: Estimate regression model 
+```{r}
+grade3_data <- expect_data %>% 
+  filter(grade == 3)
+
+mod_g3 <- lm(iq_gain ~ expectancy_treatment, data = grade3_data)
+
+tab_model(mod_g3,
+          digits = 3,
+          show.se = TRUE,
+          show.ci = FALSE,
+          show.p = TRUE,
+          show.r2 = FALSE)
+
+```
+
+------------------------------------------------------------------------
+
+### Team 3: Expectancy Effects - Reasoning IQ by Gender (Table 5)
+
+Rosenthal & Jacobson (1968)  “Pygmalion in the Classroom”
+
+------------------------------------------------------------------------
+
+Read in data 
+```{r}
+expect_data2 <- read_csv(here("data", "pygmalion_reasoningIQ_sim.csv")) %>% 
+   mutate(reasoning_iq_gain = round(reasoning_iq_gain, 2)) %>% 
+   mutate(expectancy_treatment = factor(expectancy_treatment, 
+                                        levels = c(0,1),
+                                        labels = c("control", "treatment")))
+```
+
+------------------------------------------------------------------------
+
+Regression model - Sample Subset (Sex = “Boys”)
+```{r}
+
+boys_data <- expect_data2 %>% 
+  filter(sex == "boy")
+
+mod_boys <- lm(reasoning_iq_gain ~ expectancy_treatment,
+             data = boys_data)
+
+tab_model(mod_boys,
+          digits = 3,
+          show.se = TRUE,
+          show.ci = FALSE,
+          show.p = TRUE,
+          show.r2 = FALSE)
+```
+
+------------------------------------------------------------------------
+
+Regression model - Sample Subset (Sex = “Girls”)
+```{r}
+
+girls_data <- expect_data2 %>% 
+  filter(sex == "girl")
+
+mod_girls <- lm(reasoning_iq_gain ~ expectancy_treatment,
+             data = girls_data)
+
+tab_model(mod_girls,
+          digits = 3,
+          show.se = TRUE,
+          show.ci = FALSE,
+          show.p = TRUE,
+          show.r2 = FALSE)
+```
+
+------------------------------------------------------------------------
+
+Regression model with interaction term (all effects)
+```{r}
+mod_interact <- lm(reasoning_iq_gain ~ expectancy_treatment*sex,
+             data = expect_data2)
+
+tab_model(mod_interact,
+          digits = 3,
+          show.se = TRUE,
+          show.ci = FALSE,
+          show.p = TRUE,
+          show.r2 = FALSE)
+
+```
+
+------------------------------------------------------------------------
+
+Create interaction plot 
+```{r}
+
+interact_plot(mod_interact,
+              pred = expectancy_treatment,
+              modx = sex, 
+              interval = TRUE)
+
+```
+
+
+------------------------------------------------------------------------
+
+### Team 4: Personal Relevence Motivation Experiment 
+
+Hulleman (2009) "Promoting Interest and Performance in High School Science Classes"
+
+------------------------------------------------------------------------
+
+Read in data 
+```{r}
+
+exp4_data <- read_csv(here("data", "uv_grades_sim_sbcc.csv")) %>% 
+  mutate(grade_z = round(grade_z, 2)) %>% 
+  mutate(student_expectation = factor(student_expectation, 
+                                      levels = c("low","high"))) 
+
+```
+
+------------------------------------------------------------------------
+
+Check covariate balance
+```{r}
+exp4_data %>% 
+    select(treatment, prior_gpa, absences, female, minority, grades) %>% 
+    tbl_summary(
+        by = treatment,
+        statistic = list(all_continuous() ~ "{mean} ({sd})")) %>% 
+    modify_header(label ~ "**Variable**") %>%
+    modify_spanning_header(c("stat_1", "stat_2") ~ "**Experimental Conditions**") %>% 
+    add_p(list(all_continuous() ~ "t.test"))
+
+```
+
+------------------------------------------------------------------------
+
+Run regression model with interaction 
+```{r}
+mod1 <- lm(grades ~ treatment + student_expectation,
+             data = exp4_data)
+
+mod2 <- lm(grades ~ 
+             treatment + 
+             student_expectation +
+             treatment*student_expectation,
+             data = exp4_data)
+
+summ(mod2, model.fit = FALSE, digits = 3)
+```
+
+------------------------------------------------------------------------
+
+Plot simple slopes to look at interaction 
+```{r}
+
+interact_plot(mod2,
+              pred = treatment,
+              modx = student_expectation,
+              interval = TRUE)
+
+```
+
+------------------------------------------------------------------------

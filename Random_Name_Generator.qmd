@@ -1,0 +1,50 @@
+---
+title: "Random Name Generator"
+subtitle: "PSY 150"
+author: "KEY"
+date: "`r Sys.Date()`"
+output: 
+    html_document
+---
+
+```{r setup, echo=FALSE, warning=FALSE, message=FALSE}
+knitr::opts_chunk$set(warning = FALSE)
+```
+
+------------------------------------------------------------------------
+
+### Randomly pick a name from PSY150 class
+
+------------------------------------------------------------------------
+
+Read in PSY150 class names
+```{r, message=FALSE}
+
+psy150_names <- read_csv(here("data", "PSY150_Names.csv")) %>%
+  unite(names150, first_name, last_name, sep = " ", remove = FALSE)
+  
+```
+
+Pick a name randomly from the list
+```{r}
+
+winner <- psy150_names %>%
+  slice_sample(n = 1) %>% 
+  pull(names150)
+
+say(
+  paste("You have been selected! →", winner),
+  by = "random"); beep(1)
+
+```
+
+
+------------------------------------------------------------------------
+
+### Reference (ASCII artwork): 
+
+The ASCII animal artwork is made available from the package `cowsay` package 
+
+Individual artists cited in `cowsay` documentation: https://github.com/sckott/cowsay
+
+------------------------------------------------------------------------

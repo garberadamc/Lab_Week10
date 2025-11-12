@@ -1,0 +1,232 @@
+---
+title: "Lab Week 10 - Evaluating the Results of an Experiment"
+subtitle: "PSY 150"
+author: "KEY"
+date: "`r Sys.Date()`"
+output: 
+    html_document
+---
+
+```{r setup, echo=FALSE, warning=FALSE, message=FALSE}
+knitr::opts_chunk$set(warning = FALSE, message = FALSE, eval=TRUE)
+```
+
+------------------------------------------------------------------------
+
+### Outline
+
+1. Demonstrate how random assignment works using the PSY 150 class survey data
+2. Introduce example experiment: Pre-post study design
+2. Check covariate balance across randomly assigned "control" & "treatment" groups 
+3. Estimate regression model to evaluate findings of the experiment
+4. Group lab activity - "Break the experiment"
+
+------------------------------------------------------------------------
+
+**Disclaimer:** 
+
+> The data used in this lab for the initial practice exercise and group activity have been simulated to parallel the analyses & results for a series of published experiments.  
+
+> Although the data is simulated to be realistic, results should not be interpreted literally as simulated data necessarily includes assumptions that omit complexity found in real data that is reported by a sample of participants.
+
+------------------------------------------------------------------------
+
+### Lab preparation - Load packages
+
+```{r}
+
+library(tidyverse)
+library(here)
+library(janitor)
+library(jtools); library(sjPlot)  # Regression output
+library(gt); library(gtsummary) # Tables 
+library(interactions); library(emmeans) # Plot interaction 
+library(praise); library(cowsay); library(beepr) # FUN
+
+```
+
+------------------------------------------------------------------------
+
+### Read in your survey response data from 1st week of PSY150
+
+1. Read in the data file named `psy150_survey_data.csv`
+2. Specify categorical variables as `factors`
+3. Change variable `wake_up_time` from a `factor` to a `numeric` variable
+4. Re-order `levels` and change `labels` for factor `risk_pref`
+5. Randomly assign class observations to `control` and `treatment` groups of equal sizes
+
+```{r}
+set.seed(2025)
+
+psy150_data <- read_csv(here("***", "***")) %>% 
+    mutate(across(c(fav_season:birth_month, risk_pref, study_sound), as.factor)) %>% 
+    mutate(wake_up_time = factor(wake_up_time, 
+      levels = c("6 am", "7 am", "8 am", "9 am", "10 am", "11 am", "12 pm", "1 pm (or later)"))) %>%
+   mutate(wake_up_time = as.numeric(wake_up_time)+5) %>% 
+   mutate(risk_pref = factor(risk_pref, 
+      levels = c("A sure $10", "A 50% chance to win $24"),
+      labels = c("Low Risk", "High Risk"))) %>% 
+   mutate(random_groups = sample(rep(c("control", "treatment"), each = n()/2)))
+
+```
+
+------------------------------------------------------------------------
+
+### Do the randomly assigned groups have covariate balance?
+
+------------------------------------------------------------------------
+
+Covariate balance table for PSY150 class survey data 
+```{r}
+
+psy150_data %>% 
+    select(random_groups, height, pets, fav_number,
+           sibling_number, dominant_hand,
+           risk_pref, wake_up_time) %>% 
+    tbl_summary(
+        by = random_groups,
+        type = list(wake_up_time ~ "continuous"),
+        statistic = list(all_continuous() ~ "{mean} ({sd})")) %>% 
+    modify_header(label ~ "**Variable**") %>%
+    modify_spanning_header(c("stat_1", "stat_2") ~ "**Randomly Assigned Groups**") %>% 
+    add_p(list(all_continuous() ~ "t.test"))
+    
+```
+
+
+------------------------------------------------------------------------
+
+### Analyzing experimental data: 
+
+Practice example: A Pre-Post Experiment Design ("Difference-in-Difference")
+
+*"An Environmental Intervention to Restore Attention in Women With Newly Diagnosed Breast Cancer"* 
+[Cimprich & Ronis (2003)](https://drive.google.com/file/d/1uj6WF8YnaRW_vx0QgXHeHPJ-Y6_-o5ZR/view?usp=sharing)
+
+> Summary: A sample of 157 women with breast cancer participated in the study with 6 attention measures collected before scheduled surgeries. After their surgery they participated in a "nature exposure" intervention and attention was re-tested. 
+
+-----------------------------------------------------------------------
+
+Read in the simulated 'replication' data 
+```{r}
+
+nature_data <- ***
+
+```
+
+### Take a look at balance across pre-treatment covariates
+
+- Identify continuous and categorical covariates
+- Look for balance/imbalance across intervention groups
+- Evaluate results of difference tests (`p-value`)
+
+```{r}
+nature_data %>%
+    select(nre_interv, age, education_yrs,
+           race, marital_status, comorbid, surgery_extent, disease_stage,
+           attention_composite) %>% 
+    tbl_summary(
+        by = nre_interv,
+        statistic = list(all_continuous() ~ "{mean} ({sd})")) %>% 
+    modify_header(label ~ "**Variable**") %>%
+    modify_spanning_header(c("stat_1", "stat_2") ~ "**Experimental Conditions**") %>% 
+    add_p(list(all_continuous() ~ "t.test"))
+
+```
+
+### Model 1: Look at pre-treatment differences by intervention group
+
+`time_point` (0 = before, 1 = after): Pre-treatment / Post-treatment 
+`nre_interv` (0 = control, 1 = treatment): Outdoor Activity Intervention 
+
+```{r}
+pre_treat_data <- ***
+
+m1_pre_treat <- ***
+
+tab_model(m1_pre_treat,
+          digits = 3, show.se = TRUE,
+          show.ci = FALSE, show.r2 = FALSE)
+```
+
+### Model 2: Look at post-treatment differences by intervention group
+
+```{r}
+post_treat_data <- ***
+
+m2_post_treat <- ***
+
+tab_model(m2_post_treat,
+          digits = 3, show.se = TRUE,
+          show.ci = FALSE, show.r2 = FALSE)
+```
+
+### Finding the "Difference-in-Difference" 
+
+Regression with `interaction effects`
+
+- Main effects: `nre_interv` and `time_point`
+- Interaction effect: `nre_interv*time_point`
+
+![](figures/simple_slopes.png)
+
+### Model 3: Estimate pre-post regression with interaction term
+
+```{r}
+m3_interact <- lm(attention_composite ~ 
+             nre_interv + 
+             time_point +
+             ***,
+             data = nature_data)
+
+tab_model(m3_interact,
+          digits = 3, show.se = TRUE,
+          show.ci = FALSE, show.r2 = FALSE)
+```
+
+### Model 4: Add control variables to test sensitivity of treatment effect
+
+- Are there significant differences for covariate control variable?
+- Do the main effects and interaction term change after adding the controls?
+
+```{r}
+m4_controls <- lm(attention_composite ~ 
+             nre_interv + 
+             time_point +
+             nre_interv*time_point +
+             ***
+             data = nature_data)
+
+tab_model(m4_controls,
+          digits = 3, show.se = TRUE,
+          show.ci = FALSE, show.r2 = FALSE)
+```
+
+### Create a `simple slopes plot` to see the interaction effect 
+```{r}
+
+emm <- emmeans(m4_controls, ~ nre_interv * time_point)
+
+emm_df <- as.data.frame(emm) %>%
+  mutate(ymin = emmean - SE,
+         ymax = emmean + SE)
+
+ggplot(emm_df, 
+  aes(x = time_point, y = emmean, group = nre_interv, color = nre_interv)) +
+  geom_line() +
+  geom_point(size = 3) +
+  geom_errorbar(aes(ymin = ymin, ymax = ymax), width = 0.08) +
+  labs(x = "Time Point ",
+       y = "Attention Total Score",
+       color = "Condition") +
+  theme_classic()
+
+```
+
+------------------------------------------------------------------------
+
+```{r, message=TRUE}
+praise("${EXCLAMATION}!- You've ${created} something ${adjective}!"); beep(1)
+```
+
+------------------------------------------------------------------------
